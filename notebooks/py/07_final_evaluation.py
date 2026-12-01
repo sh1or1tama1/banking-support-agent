@@ -160,6 +160,42 @@ if RUN_FULL_JUDGE:
                     .apply(lambda g: g.apply(pd.to_numeric, errors="coerce").mean()).round(3)
     display(overall); overall.to_csv(C.TABLES / "task2_judge_scores_overall.csv")
 
+# %% 3c. what the judge adds: paired tests on all 436 queries, the judge vs the strict expected-action label,
+# and judge vs human means on the subset. Runs from the saved CSVs too (no API key needed once 3a/3b have run).
+jf, js = C.TABLES / "task2_judge_scores_raw.csv", C.TABLES / "task2_judge_scores_subset.csv"
+if jf.exists():
+    judged = pd.read_csv(jf)
+    jk = judged.assign(blind_system=judged["system"])            # the judge sees no blinding; reuse the paired test
+    jkey = jk[["eval_id", "blind_system", "system"]]
+    jt = pd.concat([paired_wilcoxon(jk.drop(columns="system"), jkey, s1, s2)
+                    .rename(columns={f"mean_{s1}": "mean_a", f"mean_{s2}": "mean_b"}).assign(comparison=f"{s1} vs {s2}")
+                    for s1, s2 in (("agentic_full", "naive_rag"), ("agentic_full", "direct_llm"), ("naive_rag", "direct_llm"))])
+    display(jt); jt.to_csv(C.TABLES / "task2_judge_wilcoxon.csv", index=False)
+    # Does the judge's behaviour_ok just reproduce the strict label (action == expected; clarify/escalate both
+    # accepted for ambiguous queries)?
+    exp = ev.set_index("eval_id")["expected_action"]
+    act = {s: r.set_index("eval_id")["action"] for s, r in runs.items()}
+    ok = lambda a, e: a in ("clarify", "escalate") if e == "clarify" else a == e
+    strict = [int(ok(act[s][e], exp[e])) for e, s in zip(judged["eval_id"], judged["system"])]
+    print("judge behaviour_ok = strict expected-action label on", f"{(judged['behaviour_ok'] == strict).mean():.1%}", "of answers")
+if js.exists() and human_ready:
+    sub = pd.read_csv(js)
+    items = [("relevance", "Relevance (0-2)"), ("step_coverage", "Step coverage (0-2)"), ("behaviour_ok", "Behaviour OK (0-1)")]
+    hum = human_by_system(final, key).reindex(order)
+    jud = sub.groupby("system")[[k for k, _ in items]].mean().reindex(order)
+    fig, axes = plt.subplots(1, 3, figsize=(11, 3.6))
+    for ax, (k, lab) in zip(axes, items):
+        xs = range(len(order))
+        ax.bar([x - 0.2 for x in xs], hum[k], width=0.38, color=C.PALETTE[0], label="Humans (mean of 2)")
+        ax.bar([x + 0.2 for x in xs], jud[k], width=0.38, color=C.PALETTE[1], label="LLM judge")
+        ax.set_xticks(list(xs)); ax.set_xticklabels(["Direct", "Naive RAG", "Agentic"])
+        ax.set_ylim(0, 2 if k != "behaviour_ok" else 1)
+        style_axes(ax, lab)
+    axes[0].legend(frameon=False, fontsize=9, loc="upper left")
+    fig.suptitle("Same 100 queries × 3 systems: the judge is stricter on step coverage, and its behaviour score follows "
+                 "the expected-action label", x=0.01, ha="left", fontsize=10, color=C.INK_2)
+    fig.tight_layout(); savefig(fig, "task2_judge_vs_human"); plt.show()
+
 # %% [markdown]
 # ## 4. What goes in the report (Model Training & Evaluation, 40 pts)
 # - Headline table: system × {behaviour accuracy, escalation F1, judge relevance/coverage/grounded, unsafe rate, cost, latency}

@@ -16,12 +16,15 @@ Direct LLM (no retrieval) is kept as a reference lower bound. Ablations switch o
 | Correct action (answer / clarify / escalate) | 0.17 | 0.57 | **0.73** (McNemar p < 0.0001 vs Naive) |
 | Escalation F1 | 0.24 | 0.38 | **0.65** |
 | Human rubric, step coverage (0-2, 2 blinded raters, 100 queries) | 1.19 | 1.59 | 1.56 (n.s. vs Naive) |
+| LLM judge (Claude Sonnet 5.5), step coverage (0-2, all 436 queries) | 0.32 | 1.02 | 1.10 (p = 0.03 vs Naive) |
 | Invented specifics / claimed account actions | 0% / 0% | 0% / 0% | 0% / 0% |
 | LLM calls · median latency · cost (436 queries) | 1.0 · 1.1 s · $0.08 | 1.0 · 1.4 s · $0.16 | 3.6 · 4.1 s · $0.40 |
 
 Task 1 on real BANKING77 wording: TF-IDF 0.410, BERT 0.477, LLM few-shot 0.692 (0.898 lenient); all ≈ 1.0 on Bitext.
 The agent's gain is in **choosing the action** (largest on unsupported real queries: 12% → 52% escalated);
-human raters judge its replies as good as Naive RAG's, not better. Tables: `outputs/tables/`, figures: `outputs/figures/`.
+human raters judge its replies as good as Naive RAG's, not better. The LLM judge ranks step coverage like the humans
+(Spearman 0.73) on a stricter scale, and its behaviour score matches the strict expected-action label on 98.9% of
+answers, so it confirms the automatic result rather than adding an independent one. Tables: `outputs/tables/`, figures: `outputs/figures/`.
 
 **Demo:** `streamlit run app/streamlit_app.py` → Replay mode needs no API key (frozen outputs); backup video
 `docs/demo/demo_backup.mp4`. Error analyses: `docs/task1_error_analysis.md`, `docs/task2_error_analysis.md`.
