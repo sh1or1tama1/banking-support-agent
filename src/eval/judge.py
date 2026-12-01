@@ -33,9 +33,16 @@ def judge_run(run: pd.DataFrame, eval_df: pd.DataFrame, judge_llm: LLMClient, pr
         sys_p, user_p = p.render(query=r.query, expected_action=r.expected_action,
                                  reference=r.reference_response if isinstance(r.reference_response, str) else "(none)",
                                  action=r.action, answer=r.answer)
-        j = parse_json(judge_llm.chat(sys_p, user_p, max_tokens=200).text)
+        # 200 tokens fits most replies; a long rationale can cut the JSON off, so an incomplete answer is asked again
+        # with room to spare (the first call stays cached, so a re-run only pays for the retries)
+        used = 200
+        j = parse_json(judge_llm.chat(sys_p, user_p, max_tokens=used).text)
+        if any(j.get(k) is None for k in ITEMS):
+            used = 800
+            j = parse_json(judge_llm.chat(sys_p, user_p, max_tokens=used).text)
         rows.append({"eval_id": r.eval_id, "system": r.run_tag, **{k: j.get(k) for k in ITEMS},
-                     "rationale": j.get("rationale"), "judge_version": p.version})
+                     "rationale": j.get("rationale"), "judge_version": p.version, "judge_max_tokens": used,
+                     "parse_ok": all(j.get(k) is not None for k in ITEMS)})
     return pd.DataFrame(rows)
 
 
