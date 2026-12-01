@@ -163,3 +163,19 @@ def test_gwet_ac1_stable_when_one_score_dominates():
     y = [0] * 95 + [0] * 5          # rater B never uses 1: kappa is 0, AC1 stays high
     assert 0.9 < gwet_ac1(x, y, (0, 1)) < 1.0
     assert gwet_ac1([0, 1, 2], [0, 1, 2], (0, 1, 2)) == 1.0
+
+
+def test_average_raters_and_paired_wilcoxon():
+    import pandas as pd
+    from src.eval.judge import average_raters, paired_wilcoxon, human_by_system, ITEMS
+    ids = [f"ev_{i}" for i in range(6)]
+    rows = lambda v: pd.DataFrame([{"eval_id": e, "blind_system": s, **{k: v(e, s) for k in ITEMS}}
+                                   for e in ids for s in ("S1", "S2")])
+    a = rows(lambda e, s: 2 if s == "S1" else 0)
+    b = rows(lambda e, s: 1 if s == "S1" else 0)
+    m = average_raters(a, b)
+    assert set(m.loc[m.blind_system == "S1", "relevance"]) == {1.5}
+    key = pd.DataFrame([{"eval_id": e, "blind_system": s, "system": "x" if s == "S1" else "y"} for e in ids for s in ("S1", "S2")])
+    assert human_by_system(m, key).loc["x", "relevance"] == 1.5
+    w = paired_wilcoxon(m, key, "x", "y").set_index("item")
+    assert w.loc["relevance", "better"] == 6 and w.loc["relevance", "wilcoxon_p"] < 0.05

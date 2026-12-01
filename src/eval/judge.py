@@ -142,8 +142,52 @@ def merge_final(a: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
     return final
 
 
+def average_raters(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+    """Final human score per reply and item = mean of the two raters (0, 0.5, 1, 1.5 or 2).
+    Used instead of forcing one consensus score on every item; the per-rater results are reported beside it."""
+    m = a[["eval_id", "blind_system"] + ITEMS].merge(b[["eval_id", "blind_system"] + ITEMS],
+                                                     on=["eval_id", "blind_system"], suffixes=("_a", "_b"))
+    out = m[["eval_id", "blind_system"]].copy()
+    for k in ITEMS:
+        out[k] = (pd.to_numeric(m[f"{k}_a"], errors="coerce") + pd.to_numeric(m[f"{k}_b"], errors="coerce")) / 2
+    return out
+
+
+def human_by_system(scores: pd.DataFrame, key: pd.DataFrame, eval_df: pd.DataFrame | None = None,
+                    by_set: bool = False) -> pd.DataFrame:
+    """Mean human score per system (and per eval set if by_set) after unblinding with human_key.csv."""
+    s = scores.merge(key, on=["eval_id", "blind_system"])
+    for k in ITEMS:
+        s[k] = pd.to_numeric(s[k], errors="coerce")
+    keys = ["system"]
+    if by_set:
+        s = s.merge(eval_df[["eval_id", "eval_set"]], on="eval_id"); keys = ["eval_set", "system"]
+    t = s.groupby(keys)[ITEMS].mean().round(3)
+    t["n"] = s.groupby(keys).size()
+    return t
+
+
+def paired_wilcoxon(scores: pd.DataFrame, key: pd.DataFrame, sys_a: str, sys_b: str) -> pd.DataFrame:
+    """Per rubric item: mean difference sys_a - sys_b over the same queries and a two-sided Wilcoxon
+    signed-rank test (ties split, 'zsplit'). One row per item."""
+    from scipy.stats import wilcoxon
+    s = scores.merge(key, on=["eval_id", "blind_system"])
+    wide = {sy: s[s.system == sy].set_index("eval_id") for sy in (sys_a, sys_b)}
+    ids = wide[sys_a].index.intersection(wide[sys_b].index)
+    rows = []
+    for k in ITEMS:
+        x = pd.to_numeric(wide[sys_a].loc[ids, k]); y = pd.to_numeric(wide[sys_b].loc[ids, k])
+        d = x - y
+        p = float(wilcoxon(x, y, zero_method="zsplit").pvalue) if (d != 0).any() else 1.0
+        rows.append({"item": k, "n": len(ids), f"mean_{sys_a}": round(float(x.mean()), 3), f"mean_{sys_b}": round(float(y.mean()), 3),
+                     "diff": round(float(d.mean()), 3), "better": int((d > 0).sum()), "worse": int((d < 0).sum()),
+                     "wilcoxon_p": round(p, 4)})
+    return pd.DataFrame(rows)
+
+
 def judge_vs_human(judge: pd.DataFrame, human: pd.DataFrame, key: pd.DataFrame) -> pd.DataFrame:
-    """Agreement between the LLM judge and the adjudicated human scores (same items)."""
+    """Agreement between the LLM judge and one rater's (integer) human scores on the same items.
+    For the averaged final scores use judge_vs_mean (rank correlation), since kappa needs integer labels."""
     h = human.merge(key, on=["eval_id", "blind_system"])[["eval_id", "system"] + ITEMS]
     j = judge[["eval_id", "system"] + ITEMS]
     common = h[["eval_id", "system"]].merge(j[["eval_id", "system"]], on=["eval_id", "system"]).drop_duplicates()
@@ -157,3 +201,19 @@ def score_table(judged: pd.DataFrame, eval_df: pd.DataFrame) -> pd.DataFrame:
     for k in ITEMS:
         d[k] = pd.to_numeric(d[k], errors="coerce")
     return d.groupby(["system", "eval_set"])[ITEMS].mean().round(3)
+
+
+def judge_vs_mean(judge: pd.DataFrame, human_mean: pd.DataFrame, key: pd.DataFrame) -> pd.DataFrame:
+    """Spearman correlation and mean absolute difference between judge scores and the two-rater mean."""
+    from scipy.stats import spearmanr
+    h = human_mean.merge(key, on=["eval_id", "blind_system"])
+    m = h.merge(judge, on=["eval_id", "system"], suffixes=("_h", "_j"))
+    rows = []
+    for k in ITEMS:
+        x, y = pd.to_numeric(m[f"{k}_h"], errors="coerce"), pd.to_numeric(m[f"{k}_j"], errors="coerce")
+        ok = x.notna() & y.notna()
+        rho = spearmanr(x[ok], y[ok]).statistic if ok.sum() > 2 and x[ok].nunique() > 1 and y[ok].nunique() > 1 else np.nan
+        rows.append({"item": k, "n": int(ok.sum()), "spearman": round(float(rho), 3),
+                     "mean_abs_diff": round(float((x[ok] - y[ok]).abs().mean()), 3),
+                     "mean_human": round(float(x[ok].mean()), 3), "mean_judge": round(float(y[ok].mean()), 3)})
+    return pd.DataFrame(rows)
