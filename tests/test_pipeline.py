@@ -179,3 +179,21 @@ def test_average_raters_and_paired_wilcoxon():
     assert human_by_system(m, key).loc["x", "relevance"] == 1.5
     w = paired_wilcoxon(m, key, "x", "y").set_index("item")
     assert w.loc["relevance", "better"] == 6 and w.loc["relevance", "wilcoxon_p"] < 0.05
+
+
+def test_anthropic_call_retries_without_temperature(monkeypatch):
+    import types
+    from src.llm.client import LLMClient
+    calls = []
+
+    class Msgs:
+        def create(self, **kw):
+            calls.append(kw)
+            if "temperature" in kw:
+                raise TypeError("Messages.create() got an unexpected keyword argument 'temperature'")
+            return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text='{"ok": 1}')],
+                                         usage=types.SimpleNamespace(input_tokens=3, output_tokens=2))
+    c = LLMClient(provider="anthropic", model="claude-sonnet-5-5", use_cache=False)
+    c._client = types.SimpleNamespace(messages=Msgs())
+    out = c._call("sys", "user", 50)
+    assert out[0] == '{"ok": 1}' and len(calls) == 2 and "temperature" not in calls[1]

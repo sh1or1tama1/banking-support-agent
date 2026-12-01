@@ -110,10 +110,14 @@ class LLMClient:
 
             if self._client is None:
                 self._client = anthropic.Anthropic()
-            r = self._client.messages.create(
-                model=self.model, max_tokens=max_tokens, temperature=self.temperature,
-                system=system, messages=[{"role": "user", "content": user}],
-            )
+            kw = dict(model=self.model, max_tokens=max_tokens, system=system,
+                      messages=[{"role": "user", "content": user}])
+            try:
+                r = self._client.messages.create(temperature=self.temperature, **kw)
+            except Exception as e:  # newer SDKs / models no longer take a temperature for Messages
+                if "temperature" not in str(e).lower():
+                    raise
+                r = self._client.messages.create(**kw)
             text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
             return text, r.usage.input_tokens, r.usage.output_tokens
 
