@@ -25,8 +25,11 @@ openai>=1.40
 anthropic>=0.34
 langgraph>=0.2
 
-# Demo & dev
+# Demo, API & dev
 streamlit>=1.36
+fastapi>=0.110
+uvicorn>=0.29
+httpx            # FastAPI TestClient in tests
 pytest
 jupytext
 

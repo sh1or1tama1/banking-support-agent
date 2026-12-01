@@ -56,12 +56,14 @@ eff = auto.groupby("system").apply(lambda g: pd.Series({
 display(eff.round(4)); eff.to_csv(C.TABLES / "task2_efficiency.csv")
 
 # %%
-pv = auto.pivot_table(index="eval_set", columns="system", values="behaviour_accuracy").reindex(columns=SYSTEMS)
+NAMES = {"direct_llm": "Direct LLM", "naive_rag": "Naive RAG", "agentic_full": "Agentic RAG"}
+SET_ORDER = ["bitext_core", "bitext_hard", "b77_real_inscope", "b77_unsupported", "out_of_domain", "ambiguous"]
+pv = auto.pivot_table(index="eval_set", columns="system", values="behaviour_accuracy").reindex(index=SET_ORDER, columns=SYSTEMS)
 fig, ax = plt.subplots(figsize=(9, 4))
 w = 0.26
 for i, s in enumerate(SYSTEMS):
-    ax.bar([x + (i - 1) * w for x in range(len(pv))], pv[s], width=w - 0.02, color=C.PALETTE[i], label=s)
-ax.set_xticks(range(len(pv)), pv.index, rotation=20, fontsize=8)
+    ax.bar([x + (i - 1) * w for x in range(len(pv))], pv[s], width=w - 0.02, color=C.PALETTE[i], label=NAMES[s])
+ax.set_xticks(range(len(pv)), [f"{e}\n(n={int((ev.eval_set == e).sum())})" for e in pv.index], fontsize=8)
 style_axes(ax, "Correct behaviour (answer / clarify / escalate) by evaluation set", None, "share correct")
 ax.set_ylim(0, 1.15); ax.set_yticks([0, .2, .4, .6, .8, 1.0])
 ax.legend(frameon=False, ncol=3, loc="upper left")
@@ -114,6 +116,21 @@ if human_ready:
     tests = pd.concat(tests); tests.to_csv(C.TABLES / "task2_human_wilcoxon.csv", index=False)
     display(tests[tests.scores == "Mean of both (final)"])
     human_by_system(final, key, ev, by_set=True).to_csv(C.TABLES / "task2_human_scores_by_set.csv")
+    # figure: the three 0-2 items, mean of both raters; labels rounded half-up so they match the report's tables
+    from decimal import Decimal, ROUND_HALF_UP
+    r2 = lambda v: str(Decimal(str(round(float(v), 6))).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    items = ["relevance", "step_coverage", "clarity"]
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    for i, s in enumerate(order):
+        xs = [k + (i - 1) * 0.26 for k in range(len(items))]
+        vals = [float(by_sys.loc[s, k]) for k in items]
+        ax.bar(xs, vals, width=0.24, color=C.PALETTE[i], label=NAMES[s])
+        for x_, v in zip(xs, vals):
+            ax.text(x_, v + 0.03, r2(v), ha="center", fontsize=8, color=C.INK)
+    ax.set_xticks(range(len(items)), ["Relevance", "Step coverage", "Clarity"]); ax.set_ylim(0, 2.2)
+    style_axes(ax, "Human rubric (mean of two blinded raters, 100 queries per system)", None, "score (0-2)")
+    ax.legend(frameon=False, ncol=3, loc="upper left", fontsize=9)
+    savefig(fig, "task2_human_scores"); plt.show()
 
 # %% [markdown]
 # ## 3. LLM-as-a-judge: Claude Sonnet 5.5 (a different provider and a stronger model than the generator)
@@ -186,9 +203,9 @@ if js.exists() and human_ready:
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.6))
     for ax, (k, lab) in zip(axes, items):
         xs = range(len(order))
-        ax.bar([x - 0.2 for x in xs], hum[k], width=0.38, color=C.PALETTE[0], label="Humans (mean of 2)")
-        ax.bar([x + 0.2 for x in xs], jud[k], width=0.38, color=C.PALETTE[1], label="LLM judge")
-        ax.set_xticks(list(xs)); ax.set_xticklabels(["Direct", "Naive RAG", "Agentic"])
+        ax.bar([x - 0.2 for x in xs], hum[k], width=0.38, color="#9b9a95", label="Humans (mean of 2)")
+        ax.bar([x + 0.2 for x in xs], jud[k], width=0.38, color=C.PALETTE[6], label="LLM judge")
+        ax.set_xticks(list(xs)); ax.set_xticklabels(["Direct LLM", "Naive RAG", "Agentic RAG"], fontsize=8)
         ax.set_ylim(0, 2 if k != "behaviour_ok" else 1)
         style_axes(ax, lab)
     axes[0].legend(frameon=False, fontsize=9, loc="upper left")
