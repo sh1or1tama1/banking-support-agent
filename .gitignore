@@ -5,6 +5,7 @@
 # large / regenerable
 data/raw/
 outputs/llm_cache/
+outputs/logs/
 outputs/bert_intent/
 outputs/*.joblib
 __pycache__/

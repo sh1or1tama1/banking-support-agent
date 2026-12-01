@@ -27,7 +27,11 @@ human raters judge its replies as good as Naive RAG's, not better. The LLM judge
 answers, so it confirms the automatic result rather than adding an independent one. Tables: `outputs/tables/`, figures: `outputs/figures/`.
 
 **Demo:** `streamlit run app/streamlit_app.py` → Replay mode needs no API key (frozen outputs); backup video
-`docs/demo/demo_backup.mp4`. Error analyses: `docs/task1_error_analysis.md`, `docs/task2_error_analysis.md`.
+`docs/demo/demo_backup.mp4`.
+**API:** `uvicorn app.api:app --port 8000` (or `docker build -t acme-support . && docker run -p 8000:8000 -e OPENAI_API_KEY=... acme-support`)
+serves the frozen agent at `POST /chat` with session memory, PII masking and hand-over tickets; `/version` and
+`/metrics` expose the prompt versions and the monitored rates (`src/serving.py`). `LLM_PROVIDER=mock` runs it offline.
+Error analyses: `docs/task1_error_analysis.md`, `docs/task2_error_analysis.md`.
 
 ## Repository map (who owns what)
 ```
@@ -42,8 +46,10 @@ src/llm/             client.py (one client, disk cache, tokens/cost/latency) · 
 src/eval/            harness.py (run any system, auto checks) · judge.py (LLM judge, human sheet, kappa)
 notebooks/           01 split · 02 EDA · 03 TF-IDF · 04 eval set + Naive RAG · 05 Agentic RAG + ablations
                      06 BERT + LLM few-shot · 07 final evaluation            (py/ = same notebooks as text, for git diffs)
-app/streamlit_app.py demo (Szuyu): replay mode (no key) + live mode
-tests/               offline tests (14): split integrity, KB train-only, prompt rendering, agent branches, rating helpers
+app/streamlit_app.py demo (Szuyu): replay mode (no key) + live mode · app/api.py FastAPI service
+src/serving.py       frozen agent factory, session memory, PII masking, turn log, metrics · Dockerfile
+tests/               offline tests (21): split integrity, KB train-only, prompt rendering, agent branches, rating and
+                     judge helpers, serving (memory, masking, hand-over, API)
 docs/                phase status notes, error analyses, rating guide, demo video
 ```
 

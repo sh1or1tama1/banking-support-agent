@@ -49,22 +49,10 @@ def load_replay():
 
 @st.cache_resource
 def load_live():
-    import joblib
-    from src.classify.tfidf_lr import as_tool
-    from src.llm.client import LLMClient
-    from src.rag.agentic_rag import AgenticRAG
-    from src.rag.retriever import BM25Retriever, DenseRetriever, build_kb
-    from src.rag.systems import NaiveRAG
-    kb = build_kb(pd.read_parquet(C.SPLITS_FILE))
-    dense, bm25 = DenseRetriever(kb), BM25Retriever(kb)
-    clf_path = C.OUTPUTS / "bert_intent"
-    if clf_path.exists():
-        from src.classify.bert import BertIntent
-        tool = BertIntent(clf_path).as_tool()
-    else:
-        tool = as_tool(joblib.load(C.OUTPUTS / "tfidf_lr.joblib"))
-    llm = LLMClient()
-    return tool, NaiveRAG(llm, dense), AgenticRAG(llm, dense, bm25, classifier=tool)
+    # The same frozen configuration as the evaluation (prompts v2, BERT tool at >= 0.99): src/serving.py
+    from src.serving import build_systems
+    tool, naive, agent, _ = build_systems()
+    return tool, naive, agent
 
 
 def show(out, label, kb_lookup, expected=None):
@@ -123,8 +111,9 @@ else:
     st.caption(f"Live LLM: {agent.llm.provider} / {agent.llm.model}. Fictional bank; do not type real personal data.")
     query = st.text_area("Customer message", height=80)
     if st.button("Run", type="primary") and query.strip():
-        intent, conf = tool(query)
-        st.markdown(f"**Task 1 · predicted intent:** `{intent}` (confidence {conf:.2f})")
+        if tool is not None:
+            intent, conf = tool(query)
+            st.markdown(f"**Task 1 · predicted intent:** `{intent}` (confidence {conf:.2f})")
         c1, c2 = st.columns(2)
         for col, system, label in ((c1, naive, "Baseline · Naive RAG"), (c2, agent, "Challenger · Agentic RAG")):
             with col, st.spinner("thinking…"):
