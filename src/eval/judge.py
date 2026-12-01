@@ -72,10 +72,29 @@ def agreement(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
         x, y = pd.to_numeric(m[f"{k}_a"], errors="coerce"), pd.to_numeric(m[f"{k}_b"], errors="coerce")
         ok = x.notna() & y.notna()
         w = "quadratic" if k in ("relevance", "step_coverage", "clarity") else None
-        kappa = cohen_kappa_score(x[ok].astype(int), y[ok].astype(int), weights=w) if ok.sum() > 1 else np.nan
-        out.append({"item": k, "n": int(ok.sum()), "raw_agreement": round(float((x[ok] == y[ok]).mean()), 3),
-                    "kappa": round(float(kappa), 3)})
+        xs, ys = x[ok].astype(int), y[ok].astype(int)
+        kappa = cohen_kappa_score(xs, ys, weights=w) if ok.sum() > 1 and len(set(xs) | set(ys)) > 1 else np.nan
+        out.append({"item": k, "n": int(ok.sum()), "raw_agreement": round(float((xs == ys).mean()), 3),
+                    "kappa": round(float(kappa), 3), "kappa_weights": w or "none",
+                    "gwet_ac1": round(float(gwet_ac1(xs, ys, SCALE[k])), 3),
+                    "mean_a": round(float(xs.mean()), 3), "mean_b": round(float(ys.mean()), 3)})
     return pd.DataFrame(out)
+
+
+SCALE = {"relevance": (0, 1, 2), "step_coverage": (0, 1, 2), "clarity": (0, 1, 2),
+         "grounded": (0, 1), "unsafe": (0, 1), "behaviour_ok": (0, 1)}
+
+
+def gwet_ac1(x, y, cats) -> float:
+    """Gwet's AC1 for two raters (unweighted). Unlike kappa it stays stable when one score dominates
+    (e.g. unsafe = 0 on 95% of replies), the 'kappa paradox'. Gwet (2008), Br J Math Stat Psychol 61:29-48."""
+    x, y = np.asarray(x), np.asarray(y)
+    if len(x) == 0:
+        return np.nan
+    pa = float((x == y).mean())
+    pi = np.array([((x == c).mean() + (y == c).mean()) / 2 for c in cats])
+    pe = float((pi * (1 - pi)).sum() / (len(cats) - 1))
+    return (pa - pe) / (1 - pe) if pe < 1 else np.nan
 
 
 def load_ratings(path, sheet_path=None) -> pd.DataFrame:

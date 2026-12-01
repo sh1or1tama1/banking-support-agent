@@ -155,3 +155,11 @@ def test_load_ratings_joins_sheet(tmp_path):
     pd.DataFrame({"eval_id": ["e1"], "blind_system": ["S1"], **{k: [1] for k in ITEMS}, "notes": ["x"]}).to_csv(tmp_path / "r.csv", index=False)
     r = load_ratings(tmp_path / "r.csv", tmp_path / "sheet.csv")
     assert r.loc[0, "query"] == "q" and r.loc[0, "relevance"] == 1
+
+
+def test_gwet_ac1_stable_when_one_score_dominates():
+    from src.eval.judge import gwet_ac1
+    x = [0] * 95 + [1] * 5
+    y = [0] * 95 + [0] * 5          # rater B never uses 1: kappa is 0, AC1 stays high
+    assert 0.9 < gwet_ac1(x, y, (0, 1)) < 1.0
+    assert gwet_ac1([0, 1, 2], [0, 1, 2], (0, 1, 2)) == 1.0
