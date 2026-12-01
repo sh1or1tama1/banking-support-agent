@@ -9,6 +9,23 @@ grounded response generation for a (fictional) retail bank.
 
 Direct LLM (no retrieval) is kept as a reference lower bound. Ablations switch off each agentic component.
 
+## Results (frozen eval set, 436 queries; full write-up in the report)
+
+| | Direct LLM | Naive RAG | **Agentic RAG** |
+|---|---|---|---|
+| Correct action (answer / clarify / escalate) | 0.17 | 0.57 | **0.73** (McNemar p < 0.0001 vs Naive) |
+| Escalation F1 | 0.24 | 0.38 | **0.65** |
+| Human rubric, step coverage (0-2, 2 blinded raters, 100 queries) | 1.19 | 1.59 | 1.56 (n.s. vs Naive) |
+| Invented specifics / claimed account actions | 0% / 0% | 0% / 0% | 0% / 0% |
+| LLM calls · median latency · cost (436 queries) | 1.0 · 1.1 s · $0.08 | 1.0 · 1.4 s · $0.16 | 3.6 · 4.1 s · $0.40 |
+
+Task 1 on real BANKING77 wording: TF-IDF 0.410, BERT 0.477, LLM few-shot 0.692 (0.898 lenient); all ≈ 1.0 on Bitext.
+The agent's gain is in **choosing the action** (largest on unsupported real queries: 12% → 52% escalated);
+human raters judge its replies as good as Naive RAG's, not better. Tables: `outputs/tables/`, figures: `outputs/figures/`.
+
+**Demo:** `streamlit run app/streamlit_app.py` → Replay mode needs no API key (frozen outputs); backup video
+`docs/demo/demo_backup.mp4`. Error analyses: `docs/task1_error_analysis.md`, `docs/task2_error_analysis.md`.
+
 ## Repository map (who owns what)
 ```
 data/mappings/       banking77_to_bitext.csv (C reviews) · out_of_domain_queries.csv · ambiguous_queries.csv (C extends)
@@ -22,8 +39,9 @@ src/llm/             client.py (one client, disk cache, tokens/cost/latency) · 
 src/eval/            harness.py (run any system, auto checks) · judge.py (LLM judge, human sheet, kappa)
 notebooks/           01 split · 02 EDA · 03 TF-IDF · 04 eval set + Naive RAG · 05 Agentic RAG + ablations
                      06 BERT + LLM few-shot · 07 final evaluation            (py/ = same notebooks as text, for git diffs)
-app/streamlit_app.py demo (owner C)
-tests/               offline tests: split integrity, KB train-only, prompt rendering, agent branches
+app/streamlit_app.py demo (Szuyu): replay mode (no key) + live mode
+tests/               offline tests (14): split integrity, KB train-only, prompt rendering, agent branches, rating helpers
+docs/                phase status notes, error analyses, rating guide, demo video
 ```
 
 ## Quick start (Google Colab, T4 GPU)
