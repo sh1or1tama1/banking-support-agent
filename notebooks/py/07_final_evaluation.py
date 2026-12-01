@@ -147,7 +147,9 @@ if judged_sub is not None and human_ready:   # judge vs each rater (kappa, AC1) 
     jm = judge_vs_mean(judged_sub, final, key); display(jm); jm.to_csv(C.TABLES / "task2_judge_vs_human_mean.csv", index=False)
 
 # %% 3b. judge every answer (436 × 3) once 3a looks acceptable
-RUN_FULL_JUDGE = HAVE_JUDGE and os.getenv("RUN_FULL_JUDGE", "0") == "1"
+# Default: judge all 436 x 3 answers right after the subset (about $6 more). Report the full-set scores only if
+# 3a shows acceptable agreement with the humans (AC1 / kappa >= 0.4 on most items). Set RUN_FULL_JUDGE=0 to skip.
+RUN_FULL_JUDGE = HAVE_JUDGE and os.getenv("RUN_FULL_JUDGE", "1") == "1"
 if RUN_FULL_JUDGE:
     judged = pd.concat([judge_run(r, ev, judge_llm).assign(system=s) for s, r in runs.items()])
     judged.to_csv(C.TABLES / "task2_judge_scores_raw.csv", index=False)
@@ -162,3 +164,14 @@ if RUN_FULL_JUDGE:
 # - Per eval set: where does Agentic RAG beat Naive RAG (b77_real_inscope? bitext_hard? unsupported?) and where not
 # - Ablations (notebook 05): which component causes the gain
 # - 10-20 qualitative examples with traces; honest negatives
+
+# %% Colab: download every result file of this notebook as one zip (attach it in the chat, or commit it)
+if IN_COLAB:
+    import shutil
+    from google.colab import files
+    keep = sorted(p for p in C.TABLES.glob("task2_*") if p.is_file()) + sorted(C.FIGS.glob("task2_*"))
+    out = "/content/notebook07_results"
+    shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+    for p in keep:
+        shutil.copy(p, out)
+    files.download(shutil.make_archive(out, "zip", out))
