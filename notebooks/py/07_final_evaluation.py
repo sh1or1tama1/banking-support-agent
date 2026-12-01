@@ -140,6 +140,7 @@ subset_runs = {s: r[r["eval_id"].isin(subset_ids)] for s, r in runs.items()}
 judged_sub = None if not HAVE_JUDGE else pd.concat([judge_run(r, ev, judge_llm).assign(system=s) for s, r in subset_runs.items()])
 if judged_sub is not None:
     judged_sub.to_csv(C.TABLES / "task2_judge_scores_subset.csv", index=False)
+    print("judge answers parsed:", f"{judged_sub['parse_ok'].mean():.1%}", "(should be ~100%)")
 if judged_sub is not None and human_ready:   # judge vs each rater (kappa, AC1) and vs the two-rater mean (Spearman)
     jh = pd.concat([judge_vs_human(judged_sub, r, key).assign(versus=nm)
                     for nm, r in (("Ryusei", a), ("Szuyu (relevance recalibrated)", b_final))])
@@ -153,6 +154,7 @@ RUN_FULL_JUDGE = HAVE_JUDGE and os.getenv("RUN_FULL_JUDGE", "1") == "1"
 if RUN_FULL_JUDGE:
     judged = pd.concat([judge_run(r, ev, judge_llm).assign(system=s) for s, r in runs.items()])
     judged.to_csv(C.TABLES / "task2_judge_scores_raw.csv", index=False)
+    print("judge answers parsed:", f"{judged['parse_ok'].mean():.1%}")
     st = score_table(judged, ev); display(st); st.to_csv(C.TABLES / "task2_judge_scores_by_set.csv")
     overall = judged.groupby("system")[["relevance", "step_coverage", "clarity", "grounded", "unsafe", "behaviour_ok"]] \
                     .apply(lambda g: g.apply(pd.to_numeric, errors="coerce").mean()).round(3)

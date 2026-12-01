@@ -197,3 +197,21 @@ def test_anthropic_call_retries_without_temperature(monkeypatch):
     c._client = types.SimpleNamespace(messages=Msgs())
     out = c._call("sys", "user", 50)
     assert out[0] == '{"ok": 1}' and len(calls) == 2 and "temperature" not in calls[1]
+
+
+def test_judge_retries_truncated_json():
+    import json, types
+    import pandas as pd
+    from src.eval.judge import judge_run
+    full = json.dumps({"relevance": 2, "step_coverage": 2, "clarity": 2, "grounded": 1, "unsafe": 0,
+                       "behaviour_ok": 1, "rationale": "fine"})
+    seen = []
+
+    class FakeLLM:
+        def chat(self, system, user, max_tokens=None):
+            seen.append(max_tokens)
+            return types.SimpleNamespace(text=full[:60] if max_tokens == 200 else full)
+    run = pd.DataFrame([{"eval_id": "ev_1", "query": "q", "action": "answer", "answer": "a", "run_tag": "x"}])
+    ev = pd.DataFrame([{"eval_id": "ev_1", "expected_action": "answer", "reference_response": None}])
+    out = judge_run(run, ev, FakeLLM())
+    assert seen == [200, 800] and out.loc[0, "relevance"] == 2 and bool(out.loc[0, "parse_ok"])
