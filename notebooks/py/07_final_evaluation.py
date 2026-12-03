@@ -150,7 +150,7 @@ judge_llm = LLMClient(provider=os.getenv("JUDGE_PROVIDER", "anthropic"),
 print("judge:", judge_llm.provider, judge_llm.model)
 # Without a key the judge cells are skipped, so sections 1-2 can run first (e.g. before the API key exists).
 HAVE_JUDGE = judge_llm.provider == "mock" or bool(os.getenv("ANTHROPIC_API_KEY" if judge_llm.provider == "anthropic" else "OPENAI_API_KEY"))
-print("judge cells will run" if HAVE_JUDGE else "No judge API key found: skipping section 3 (set ANTHROPIC_API_KEY, then re-run)")
+print("judge cells will run" if HAVE_JUDGE else "No judge API key: section 3 shows the saved judge scores of the Colab run (no API calls; set ANTHROPIC_API_KEY to re-judge)")
 
 # %% 3a. judge the human-rating subset (300 answers)
 subset_runs = {s: r[r["eval_id"].isin(subset_ids)] for s, r in runs.items()}
@@ -158,6 +158,11 @@ judged_sub = None if not HAVE_JUDGE else pd.concat([judge_run(r, ev, judge_llm).
 if judged_sub is not None:
     judged_sub.to_csv(C.TABLES / "task2_judge_scores_subset.csv", index=False)
     print("judge answers parsed:", f"{judged_sub['parse_ok'].mean():.1%}", "(should be ~100%)")
+if judged_sub is None and (C.TABLES / "task2_judge_scores_subset.csv").exists():
+    # No key here: reuse the saved judge scores from the Colab run (Claude Sonnet 5.5, 1 Dec 2026) - no API calls.
+    judged_sub = pd.read_csv(C.TABLES / "task2_judge_scores_subset.csv")
+    print("loaded the saved judge scores (subset):", len(judged_sub), "answers; parsed:", f"{judged_sub['parse_ok'].mean():.1%}",
+          "| max_tokens used:", judged_sub["judge_max_tokens"].value_counts().to_dict())
 if judged_sub is not None and human_ready:   # judge vs each rater (kappa, AC1) and vs the two-rater mean (Spearman)
     jh = pd.concat([judge_vs_human(judged_sub, r, key).assign(versus=nm)
                     for nm, r in (("Ryusei", a), ("Szuyu (relevance recalibrated)", b_final))])
@@ -176,6 +181,11 @@ if RUN_FULL_JUDGE:
     overall = judged.groupby("system")[["relevance", "step_coverage", "clarity", "grounded", "unsafe", "behaviour_ok"]] \
                     .apply(lambda g: g.apply(pd.to_numeric, errors="coerce").mean()).round(3)
     display(overall); overall.to_csv(C.TABLES / "task2_judge_scores_overall.csv")
+elif (C.TABLES / "task2_judge_scores_raw.csv").exists():   # no key: show the saved full-set results of the Colab run
+    judged = pd.read_csv(C.TABLES / "task2_judge_scores_raw.csv")
+    print("loaded the saved judge scores (all answers):", len(judged), "answers; parsed:", f"{judged['parse_ok'].mean():.1%}")
+    display(pd.read_csv(C.TABLES / "task2_judge_scores_by_set.csv", index_col=0))
+    display(pd.read_csv(C.TABLES / "task2_judge_scores_overall.csv", index_col=0))
 
 # %% 3c. what the judge adds: paired tests on all 436 queries, the judge vs the strict expected-action label,
 # and judge vs human means on the subset. Runs from the saved CSVs too (no API key needed once 3a/3b have run).
@@ -214,11 +224,17 @@ if js.exists() and human_ready:
     fig.tight_layout(); savefig(fig, "task2_judge_vs_human"); plt.show()
 
 # %% [markdown]
-# ## 4. What goes in the report (Model Training & Evaluation, 40 pts)
-# - Headline table: system × {behaviour accuracy, escalation F1, judge relevance/coverage/grounded, unsafe rate, cost, latency}
-# - Per eval set: where does Agentic RAG beat Naive RAG (b77_real_inscope? bitext_hard? unsupported?) and where not
-# - Ablations (notebook 05): which component causes the gain
-# - 10-20 qualitative examples with traces; honest negatives
+# ## 4. Results in one place (used in report chapter 5 and slides 9-14)
+# - **Action (automatic, all 436 queries):** Agentic RAG 0.734 behaviour accuracy vs Naive RAG 0.573 and Direct LLM 0.174;
+#   90 vs 20 discordant queries, exact McNemar p < 0.0001 (`task2_all_systems.csv`, `task2_mcnemar.csv`).
+# - **Reply quality (two blinded raters, 100 queries × 3 systems):** no Agentic vs Naive difference on any item
+#   (all p >= 0.27, for each rater too); both RAG systems beat Direct LLM on step coverage (p < 0.0001)
+#   (`task2_human_scores_by_system.csv`, `task2_human_wilcoxon.csv`).
+# - **LLM judge (Claude Sonnet 5.5, same rubric):** ranks step coverage like the humans (Spearman 0.73) but stricter;
+#   its behaviour score equals the strict expected-action label on 98.9% of answers; agreement is below the pre-set bar,
+#   so it is used as a ranking check (`task2_judge_vs_human*.csv`, `task2_judge_wilcoxon.csv`).
+# - Judge API calls were made in Colab on 1 Dec 2026; without a key this notebook reuses those saved scores, so a re-run
+#   reproduces every table and figure without cost.
 
 # %% Colab: download every result file of this notebook as one zip (attach it in the chat, or commit it)
 if IN_COLAB:
