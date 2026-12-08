@@ -2,6 +2,8 @@
 **ADSP 32018 · NLP & Agentic AI · Final project** — a comparative study of intent classification and
 grounded response generation for a (fictional) retail bank.
 
+**Team:** Ryusei Leon Nakano, Ziming Fang, Szuyu Chi · University of Chicago
+
 | Task | Baseline (champion) | Challenger(s) | Main metrics |
 |---|---|---|---|
 | 1 · Intent classification (26 intents) | TF-IDF + Logistic Regression | fine-tuned BERT · LLM few-shot | Accuracy, Macro-F1, per-flag robustness, BANKING77 transfer, latency |
